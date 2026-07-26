@@ -1,5 +1,8 @@
 name: Build
 
+env:
+  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
+
 # Runs on every push to main. Builds production artifacts for:
 # - Web PWA + Admin
 # - Mobile (Android APK + iOS unsigned archive)

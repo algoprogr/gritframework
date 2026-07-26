@@ -1,5 +1,8 @@
 name: CI
 
+env:
+  ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true
+
 # Runs on every PR targeting main/master.
 # Checks: Go tests + vuln scan, TypeScript type-check, Vitest unit tests.
 
