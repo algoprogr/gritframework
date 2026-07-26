@@ -2,6 +2,16 @@
 
 Built with [Grit](https://gritframework.dev) — Go + React. Built with Grit.
 
+## About This App
+
+This project is a full-stack web application serving as a robust foundation for building scalable services. Out of the box, it provides:
+- A high-performance **Go REST API** backend powered by Gin and GORM.
+- A modern, lightning-fast **React Web App** (built with Vite) using Tailwind CSS.
+- A dedicated **Admin Panel** for managing data and internal operations.
+- Shared packages for types, schemas, and constants to keep the backend and frontend perfectly in sync.
+
+*(Note: Replace this section with a description of your specific business logic or app features as you build them out!)*
+
 ## Quick Start
 
 ```bash
@@ -24,8 +34,8 @@ pnpm dev
 test/
 ├── apps/
 │   ├── api/          # Go backend (Gin + GORM)
-│   ├── web/          # Next.js frontend
-│   └── admin/        # Next.js admin panel
+│   ├── web/          # Vite + React frontend
+│   └── admin/        # Vite + React admin panel
 ├── packages/
 │   └── shared/       # Shared types, schemas, constants
 ├── docker-compose.yml
@@ -51,7 +61,7 @@ test/
 # Run Go API with hot reload
 cd apps/api && air
 
-# Run Next.js web app
+# Run Vite web app
 cd apps/web && pnpm dev
 
 # Run admin panel
@@ -61,26 +71,48 @@ cd apps/admin && pnpm dev
 pnpm dev
 ```
 
-## No Docker? No Problem
+## Start Without Docker
 
-If you can't run Docker, use cloud services instead:
+If you prefer not to use Docker, you can run the services locally and use cloud providers for infrastructure.
 
-```bash
-cp .env.cloud.example .env
-```
+1. **Set up Infrastructure Services:**
+   Create free tier accounts for the following services and get their connection strings/API keys:
+   - **[Neon](https://neon.tech)** for PostgreSQL
+   - **[Upstash](https://upstash.com)** for Redis
+   - **[Cloudflare R2](https://dash.cloudflare.com)** for File Storage
+   - **[Resend](https://resend.com)** for Email
 
-Then fill in your keys for:
-- **[Neon](https://neon.tech)** — PostgreSQL (free tier)
-- **[Upstash](https://upstash.com)** — Redis (free tier)
-- **[Cloudflare R2](https://dash.cloudflare.com)** — File storage (free tier)
-- **[Resend](https://resend.com)** — Email (free tier)
+2. **Configure Environment Variables:**
+   ```bash
+   cp .env.cloud.example .env
+   ```
+   Open `.env` and fill in the keys you obtained from the services above.
 
-No Docker needed — just your API keys and ``go run``.
+3. **Install Dependencies:**
+   Install Node packages for the frontends:
+   ```bash
+   pnpm install
+   ```
+
+4. **Start the API Backend (Go):**
+   In a new terminal window, start the Go backend:
+   ```bash
+   cd apps/api
+   go install github.com/air-verse/air@latest # if not already installed
+   air
+   ```
+
+5. **Start the Frontends:**
+   In another terminal window, from the root of the project, run:
+   ```bash
+   pnpm dev
+   ```
+   This will start both the Web App and Admin Panel concurrently via Turborepo.
 
 ## Tech Stack
 
 - **Backend:** Go + Gin + GORM
-- **Frontend:** Next.js 14+ (App Router) + React + TypeScript
+- **Frontend:** Vite + React + TypeScript (TanStack Router)
 - **Styling:** Tailwind CSS + shadcn/ui
 - **Database:** PostgreSQL
 - **Cache:** Redis
