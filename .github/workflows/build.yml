@@ -1,0 +1,169 @@
+name: Build
+
+# Runs on every push to main. Builds production artifacts for:
+# - Web PWA + Admin
+# - Mobile (Android APK + iOS unsigned archive)
+# - Desktop (Windows .exe, Linux binary)
+
+on:
+  push:
+    branches: [main, master]
+
+jobs:
+  # ─── 1. Web & Admin (PWA) ───────────────────────────────────────────────────
+  build-web:
+    name: Build Web & Admin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Web & Admin
+        run: pnpm build --filter "./apps/web" --filter "./apps/admin"
+
+      - name: Upload Web Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist/
+
+      - name: Upload Admin Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-dist
+          path: apps/admin/dist/
+
+  # ─── 2. Mobile (Android & iOS) Native Build ─────────────────────────────────
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Expo Prebuild (Generate Android Project)
+        working-directory: apps/expo
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build APK
+        working-directory: apps/expo/android
+        run: ./gradlew assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: apps/expo/android/app/build/outputs/apk/release/app-release.apk
+
+  build-ios:
+    name: Build iOS (Unsigned)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install CocoaPods
+        run: sudo gem install cocoapods
+
+      - name: Expo Prebuild (Generate iOS Project)
+        working-directory: apps/expo
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Build iOS App (Unsigned)
+        working-directory: apps/expo/ios
+        # We disable code signing so it builds successfully in CI without a paid Apple Developer account / certificates.
+        # This produces a .app that can be run on simulators.
+        run: |
+          xcodebuild \
+            -workspace test.xcworkspace \
+            -scheme test \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Upload iOS App
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-app
+          path: apps/expo/ios/build/Build/Products/Release-iphonesimulator/test.app
+
+  # ─── 3. Desktop (Wails) ─────────────────────────────────────────────────────
+  build-desktop:
+    name: Build Desktop (${{ matrix.os }})
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows/amd64
+            ext: .exe
+          - os: ubuntu-latest
+            platform: linux/amd64
+            ext: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.0.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Install Wails (Linux deps)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Desktop App
+        working-directory: apps/desktop
+        run: wails build -platform ${{ matrix.platform }}
+
+      - name: Upload Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: apps/desktop/build/bin/test${{ matrix.ext }}

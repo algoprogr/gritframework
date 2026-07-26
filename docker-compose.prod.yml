@@ -1,0 +1,155 @@
+# Production stack.
+#
+# Security posture: nothing in this file uses `ports:` — only
+# `expose:`. That means none of these services bind to the public host
+# interface. Traffic reaches the API and the front-ends ONLY through
+# your reverse proxy (Traefik, Caddy, nginx, or a managed PaaS like
+# Dokploy/Coolify), which lives on the same Docker network and routes
+# domain.com → `api:8080`, app.domain.com → `admin:3000`, etc.
+#
+# Postgres and Redis have NO host binding at all — they're reachable
+# only by containers on the `test` network. That's the property you
+# want: a successful host-level compromise still has to pop a container
+# to reach the database.
+#
+# MinIO is included as an option but most production deployments use
+# Cloudflare R2 or AWS S3 (see STORAGE_* in .env). Delete the minio
+# service if you're on managed object storage.
+#
+# To configure your reverse proxy:
+#   - Point your apex domain at the api container's expose port (8080)
+#   - Point app.domain.com at the admin container (3000)
+#   - Point www.domain.com at the web container (3000)
+#   - Use Let's Encrypt or your PaaS' auto-TLS for HTTPS — never serve
+#     the API over plain HTTP in production.
+
+services:
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: test-api
+    restart: unless-stopped
+    expose:
+      - "8080"
+    env_file:
+      - .env
+    # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB come from .env
+    # (env_file above). We override POSTGRES_HOST so the API hits the
+    # postgres container on the Docker network, and POSTGRES_PORT back
+    # to 5432 because the postgres container listens on 5432 internally
+    # — only the dev host port mapping uses 5434. The Go config builds
+    # DATABASE_URL from these parts at startup.
+    environment:
+      APP_ENV: production
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      REDIS_URL: redis://redis:6379
+      MINIO_ENDPOINT: http://minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - test
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${API_URL:-http://localhost:8080}
+        VITE_THEME: ${THEME:-atlas}
+    container_name: test-web
+    restart: unless-stopped
+    expose:
+      - "3000"
+    networks:
+      - test
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        VITE_API_URL: ${API_URL:-http://localhost:8080}
+        VITE_THEME: ${THEME:-atlas}
+    container_name: test-admin
+    restart: unless-stopped
+    expose:
+      - "3000"
+    networks:
+      - test
+
+  docs:
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+    container_name: test-docs
+    restart: unless-stopped
+    expose:
+      - "3002"
+    networks:
+      - test
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: test-postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    # Identical credentials to the api service above — they come from the
+    # SAME .env block, so they can't drift. The :-grit fallbacks below
+    # protect against a missing env var blocking startup.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-grit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-grit}
+      POSTGRES_DB: ${POSTGRES_DB:-test}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-grit} -d ${POSTGRES_DB:-test}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - test
+
+  redis:
+    image: redis:7-alpine
+    container_name: test-redis
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - test
+
+  minio:
+    image: minio/minio
+    container_name: test-minio
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - minio-data:/data
+    networks:
+      - test
+    command: server /data --console-address ":9001"
+
+networks:
+  test:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  redis-data:
+  minio-data:

@@ -1,0 +1,10 @@
+{
+  "architecture": "triple",
+  "frontend": "tanstack",
+  "version": "3.90.0",
+  "apps": {
+    "expo": true,
+    "desktop": true,
+    "docs": true
+  }
+}
