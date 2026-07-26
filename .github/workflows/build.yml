@@ -133,9 +133,11 @@ jobs:
         include:
           - os: windows-latest
             platform: windows/amd64
+            artifact-name: desktop-windows-amd64
             ext: .exe
           # - os: ubuntu-latest
           #   platform: linux/amd64
+          #   artifact-name: desktop-linux-amd64
           #   ext: ''
     runs-on: ${{ matrix.os }}
     steps:
@@ -171,5 +173,5 @@ jobs:
       - name: Upload Binary
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-${{ matrix.platform }}
+          name: ${{ matrix.artifact-name }}
           path: apps/desktop/build/bin/test${{ matrix.ext }}
