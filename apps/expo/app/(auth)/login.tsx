@@ -20,6 +20,7 @@ import Animated, { FadeInUp } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "@/lib/auth";
 import { PressableScale } from "@/components/ui/pressable-scale";
+import { ServerUrlModal } from "@/components/ui/server-url-modal";
 import { Image } from "expo-image";
 import { useTheme } from "@/lib/theme";
 
@@ -42,7 +43,9 @@ export default function LoginScreen() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showServerUrl, setShowServerUrl] = useState(false);
   const { palette } = useTheme();
+  const isNetworkError = error.toLowerCase().includes("network request failed");
 
   const {
     control,
@@ -146,10 +149,23 @@ export default function LoginScreen() {
                 {error ? (
                   <Animated.View
                     entering={FadeInUp.duration(280)}
-                    className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/25 rounded-2xl px-4 py-3 mb-4 flex-row items-center"
+                    className="bg-[#ff6b6b]/10 border border-[#ff6b6b]/25 rounded-2xl px-4 py-3 mb-4"
                   >
-                    <Ionicons name="alert-circle" size={18} color="#ff6b6b" />
-                    <Text className="text-[#ff6b6b] text-[13px] ml-2 flex-1">{error}</Text>
+                    <View className="flex-row items-center">
+                      <Ionicons name="alert-circle" size={18} color="#ff6b6b" />
+                      <Text className="text-[#ff6b6b] text-[13px] ml-2 flex-1">{error}</Text>
+                    </View>
+                    {isNetworkError ? (
+                      <Pressable
+                        onPress={() => setShowServerUrl(true)}
+                        className="mt-2 flex-row items-center"
+                      >
+                        <Ionicons name="settings-outline" size={14} color="#6c5ce7" />
+                        <Text className="text-[#6c5ce7] text-[12.5px] font-semibold ml-1.5">
+                          Configure Server
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </Animated.View>
                 ) : null}
 
@@ -317,6 +333,7 @@ export default function LoginScreen() {
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+      <ServerUrlModal visible={showServerUrl} onClose={() => setShowServerUrl(false)} />
     </View>
   );
 }

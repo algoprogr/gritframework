@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import * as WebBrowser from "expo-web-browser";
-import { api, API_URL } from "./api";
+import { api, API_URL, initApiUrl } from "./api";
 
 interface User {
   id: string;
@@ -41,7 +41,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadUser();
+    (async () => {
+      // Load any user-configured server URL before hitting the network.
+      await initApiUrl();
+      await loadUser();
+    })();
   }, []);
 
   const loadUser = async () => {

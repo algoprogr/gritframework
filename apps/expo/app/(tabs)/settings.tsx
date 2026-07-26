@@ -11,6 +11,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
+import { getCurrentApiUrl } from "@/lib/api";
+import { ServerUrlModal } from "@/components/ui/server-url-modal";
 
 interface SettingItem {
   id: string;
@@ -31,6 +33,7 @@ export default function SettingsScreen() {
   const { scheme, setMode } = useTheme();
   const [notifications, setNotifications] = useState(true);
   const [language, setLanguage] = useState("English");
+  const [showServerUrl, setShowServerUrl] = useState(false);
 
   const handleToggle = (id: string, value: boolean) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -78,7 +81,17 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const serverHost = getCurrentApiUrl()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/api$/, "");
+
   const sections: SettingSection[] = [
+    {
+      title: "Connection",
+      data: [
+        { id: "server_url", title: "Server URL", icon: "server-outline", type: "action", value: serverHost },
+      ],
+    },
     {
       title: "Preferences",
       data: [
@@ -113,6 +126,7 @@ export default function SettingsScreen() {
       if (item.id === "language") handleLanguage();
       if (item.id === "clear_cache") handleClearCache();
       if (item.id === "logout") handleLogout();
+      if (item.id === "server_url") setShowServerUrl(true);
     };
 
     return (
@@ -174,15 +188,18 @@ export default function SettingsScreen() {
   const renderSeparator = () => <View className="h-px bg-[#E5E7EB] dark:bg-[#2a2a3a] ml-14" />;
 
   return (
-    <SectionList
-      className="flex-1 bg-[#F4F4F6] dark:bg-[#0a0a0f]"
-      sections={sections}
-      keyExtractor={(item) => item.id}
-      renderItem={renderItem}
-      renderSectionHeader={renderSectionHeader}
-      ItemSeparatorComponent={renderSeparator}
-      stickySectionHeadersEnabled={false}
-      contentContainerClassName="pt-14 pb-28"
-    />
+    <>
+      <SectionList
+        className="flex-1 bg-[#F4F4F6] dark:bg-[#0a0a0f]"
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        renderSectionHeader={renderSectionHeader}
+        ItemSeparatorComponent={renderSeparator}
+        stickySectionHeadersEnabled={false}
+        contentContainerClassName="pt-14 pb-28"
+      />
+      <ServerUrlModal visible={showServerUrl} onClose={() => setShowServerUrl(false)} />
+    </>
   );
 }

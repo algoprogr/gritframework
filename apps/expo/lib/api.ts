@@ -1,16 +1,14 @@
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import { getStoredUrl, storeUrl, clearStoredUrl, testConnection } from "./server-url";
 
-// Resolve the API base URL so it works on a simulator AND a physical
-// device without hand-editing IPs:
-//   1. EXPO_PUBLIC_API_URL wins if set (e.g. a deployed backend).
-//   2. Constants.expoConfig.extra.apiUrl — embedded at build time via
-//      app.json, survives any env-var loading quirks in CI/monorepo builds.
-//   3. Derive the dev machine's LAN IP from the host the phone already used
-//      to reach Metro (Constants ... hostUri).
-//   4. Fall back to the platform loopback — but warn on Android, because
-//      10.0.2.2 only works in the emulator, not on a real device.
+// ─── Build-time default URL ─────────────────────────────────────────────
+// Resolution order:
+//   1. EXPO_PUBLIC_API_URL env var (set in .env or CI).
+//   2. Constants.expoConfig.extra.apiUrl (set in app.json).
+//   3. Metro hostUri derivation (dev mode only).
+//   4. Platform loopback (10.0.2.2 on Android emulator, localhost elsewhere).
 const API_PORT = 8080;
 
 function normalizeApiUrl(url: string): string {
@@ -19,7 +17,7 @@ function normalizeApiUrl(url: string): string {
   return base;
 }
 
-function resolveApiUrl(): string {
+function resolveDefaultApiUrl(): string {
   const explicit = process.env.EXPO_PUBLIC_API_URL;
   if (explicit) return normalizeApiUrl(explicit);
 
@@ -52,10 +50,53 @@ function resolveApiUrl(): string {
   }) as string;
 }
 
-const API_URL = resolveApiUrl();
+const DEFAULT_API_URL = resolveDefaultApiUrl();
 
-// Fail fast instead of letting fetch hang for minutes when the API is
-// unreachable — that hang is what leaves the splash screen stuck.
+// ─── Mutable runtime URL ────────────────────────────────────────────────
+// Starts as the build-time default. `initApiUrl()` may override it from
+// SecureStore on app boot; the settings screen can override it at any time.
+// Because `ApiClient` methods reference `API_URL` at call time, they always
+// pick up the latest value — no restart needed.
+let API_URL = DEFAULT_API_URL;
+
+/**
+ * Load a previously-saved server URL from SecureStore (if any) and activate
+ * it. Call once at app startup, before the first network request.
+ */
+export async function initApiUrl(): Promise<void> {
+  const stored = await getStoredUrl();
+  if (stored) API_URL = normalizeApiUrl(stored);
+}
+
+/**
+ * Replace the active server URL and persist the choice.
+ * The new URL is tested before saving — throws if unreachable.
+ */
+export async function updateApiUrl(url: string): Promise<void> {
+  const normalized = normalizeApiUrl(url);
+  const ok = await testConnection(normalized.replace(/\/api$/, ""));
+  if (!ok) throw new Error("Cannot reach server at that address");
+  await storeUrl(normalized.replace(/\/api$/, ""));
+  API_URL = normalized;
+}
+
+/**
+ * Revert to the build-time default URL.
+ */
+export async function resetApiUrl(): Promise<void> {
+  await clearStoredUrl();
+  API_URL = DEFAULT_API_URL;
+}
+
+/**
+ * Return the currently-active server URL (for display in settings).
+ */
+export function getCurrentApiUrl(): string {
+  return API_URL;
+}
+
+// ─── HTTP helpers ───────────────────────────────────────────────────────
+
 const REQUEST_TIMEOUT_MS = 15000;
 
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
@@ -76,9 +117,6 @@ interface RequestOptions {
   headers?: Record<string, string>;
 }
 
-// UUIDv4-shaped string for the Idempotency-Key header. Math.random is fine
-// here — collision risk for per-mutation keys with 122 bits of entropy is
-// effectively zero, and we don't need cryptographic strength for dedupe.
 function randomKey(): string {
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -92,9 +130,6 @@ class ApiClient {
     return SecureStore.getItemAsync("access_token");
   }
 
-  // Public: lets the auth provider skip the /auth/me boot request entirely
-  // when there's no session — no token means no network call, so a fresh
-  // install dismisses the splash instantly instead of waiting on a fetch.
   async hasToken(): Promise<boolean> {
     return !!(await SecureStore.getItemAsync("access_token"));
   }
@@ -104,8 +139,6 @@ class ApiClient {
   }
 
   async setTokens(accessToken?: string, refreshToken?: string) {
-    // Guard against a shape mismatch: SecureStore throws an opaque
-    // "Values must be strings" error on undefined, so surface a clear one.
     if (!accessToken || !refreshToken) {
       throw new Error("Auth response did not include tokens");
     }
@@ -128,8 +161,6 @@ class ApiClient {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
-    // Stable idempotency key for unsafe methods so the 401-refresh retry
-    // below replays the exact same request and the server can dedupe.
     const method = options.method || "GET";
     const unsafe = method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE";
     if (unsafe && !headers["Idempotency-Key"]) {
@@ -142,14 +173,11 @@ class ApiClient {
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
 
-    // Skip refresh on the auth endpoints themselves — a wrong password
-    // 401-ing into a refresh attempt would loop and wipe the session.
     const isAuthEndpoint =
       endpoint.includes("/auth/login") ||
       endpoint.includes("/auth/register") ||
       endpoint.includes("/auth/refresh");
 
-    // Try refresh if unauthorized
     if (res.status === 401 && !isAuthEndpoint) {
       const refreshToken = await this.getRefreshToken();
       if (refreshToken) {
