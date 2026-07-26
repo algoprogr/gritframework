@@ -49,8 +49,6 @@ jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
-    env:
-      EXPO_PUBLIC_API_URL: http://192.168.1.8:8080/api
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

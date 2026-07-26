@@ -5,16 +5,27 @@ import { Platform } from "react-native";
 // Resolve the API base URL so it works on a simulator AND a physical
 // device without hand-editing IPs:
 //   1. EXPO_PUBLIC_API_URL wins if set (e.g. a deployed backend).
-//   2. Otherwise derive the dev machine's LAN IP from the host the phone
-//      already used to reach Metro (Constants ... hostUri). A real device
-//      can't reach "localhost"/"10.0.2.2" — those point at the device
-//      itself — but it CAN reach whatever IP Metro is served on.
-//   3. Fall back to the platform loopback for web / edge cases.
+//   2. Constants.expoConfig.extra.apiUrl — embedded at build time via
+//      app.json, survives any env-var loading quirks in CI/monorepo builds.
+//   3. Derive the dev machine's LAN IP from the host the phone already used
+//      to reach Metro (Constants ... hostUri).
+//   4. Fall back to the platform loopback — but warn on Android, because
+//      10.0.2.2 only works in the emulator, not on a real device.
 const API_PORT = 8080;
+
+function normalizeApiUrl(url: string): string {
+  let base = url.replace(/\/+$/, "");
+  if (!base.endsWith("/api")) base += "/api";
+  return base;
+}
 
 function resolveApiUrl(): string {
   const explicit = process.env.EXPO_PUBLIC_API_URL;
-  if (explicit) return explicit.replace(/\/$/, "") + "/api";
+  if (explicit) return normalizeApiUrl(explicit);
+
+  const extraUrl =
+    (Constants.expoConfig?.extra as any)?.apiUrl as string | undefined;
+  if (extraUrl) return normalizeApiUrl(extraUrl);
 
   const hostUri =
     Constants.expoConfig?.hostUri ||
@@ -23,6 +34,16 @@ function resolveApiUrl(): string {
   const host = hostUri ? String(hostUri).split(":")[0] : undefined;
   if (host && host !== "localhost" && host !== "127.0.0.1") {
     return "http://" + host + ":" + API_PORT + "/api";
+  }
+
+  const isAndroid = Platform.OS === "android";
+  if (isAndroid && !hostUri) {
+    console.warn(
+      "[api] No EXPO_PUBLIC_API_URL or Constants hostUri found. " +
+        "Falling back to 10.0.2.2 which only works in the Android emulator. " +
+        "On a real device this will cause 'Network request failed'. " +
+        "Set EXPO_PUBLIC_API_URL in your .env or extra.apiUrl in app.json.",
+    );
   }
 
   return Platform.select({
