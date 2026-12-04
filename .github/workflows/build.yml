@@ -34,13 +34,13 @@ jobs:
         run: pnpm build --filter "./apps/web" --filter "./apps/admin"
 
       - name: Upload Web Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-dist
           path: apps/web/dist/
 
       - name: Upload Admin Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: admin-dist
           path: apps/admin/dist/
@@ -75,7 +75,7 @@ jobs:
         run: ./gradlew assembleRelease
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: apps/expo/android/app/build/outputs/apk/release/app-release.apk
@@ -118,7 +118,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO
 
       - name: Upload iOS App
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-app
           path: apps/expo/ios/build/Build/Products/Release-iphonesimulator/test.app
@@ -169,7 +169,7 @@ jobs:
         run: wails build -platform ${{ matrix.platform }}
 
       - name: Upload Binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact-name }}
           path: apps/desktop/build/bin/test${{ matrix.ext }}
